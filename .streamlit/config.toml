@@ -1,0 +1,12 @@
+# Streamlit server hardening for local single-user use.
+# See SECURITY_AUDIT.md (M4) for rationale.
+
+[server]
+# Cap uploads well below Streamlit's 200MB default — this app only ever
+# needs small text/markdown/PDF sample documents, and PDF parsing is
+# memory-intensive, so an explicit low ceiling avoids a large-file DoS.
+maxUploadSize = 20
+enableXsrfProtection = true
+
+[browser]
+gatherUsageStats = false

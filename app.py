@@ -13,7 +13,7 @@ from pathlib import Path
 import streamlit as st
 
 from rag import config
-from rag.ingest import ingest_files, reset_vectorstore, SUPPORTED_EXTENSIONS
+from rag.ingest import ingest_files, reset_vectorstore, safe_filename, SUPPORTED_EXTENSIONS
 from rag.qa import ask, friendly_error_message, knowledge_base_is_empty
 
 st.set_page_config(page_title="RAG Knowledge Assistant", page_icon="📚", layout="centered")
@@ -39,26 +39,40 @@ with st.sidebar:
     if st.button("Add to knowledge base", disabled=not uploaded_files):
         with st.spinner("Reading, splitting, and indexing documents..."):
             with tempfile.TemporaryDirectory() as tmp_dir:
-                saved_paths = []
-                for uploaded in uploaded_files:
-                    tmp_path = Path(tmp_dir) / uploaded.name
-                    tmp_path.write_bytes(uploaded.getvalue())
-                    saved_paths.append(tmp_path)
-
                 try:
+                    saved_paths = []
+                    for uploaded in uploaded_files:
+                        # Never trust a client-supplied filename as a path
+                        # component — see rag.ingest.safe_filename.
+                        tmp_path = Path(tmp_dir) / safe_filename(uploaded.name)
+                        tmp_path.write_bytes(uploaded.getvalue())
+                        saved_paths.append(tmp_path)
+
                     chunk_count = ingest_files(saved_paths)
                     st.success(f"Indexed {chunk_count} chunks from {len(saved_paths)} file(s).")
-                except RuntimeError as exc:
+                except (RuntimeError, ValueError) as exc:
                     st.error(str(exc))
                 except Exception as exc:  # OpenAI/network errors during embedding
                     st.error(friendly_error_message(exc))
 
     st.divider()
 
-    if st.button("Clear knowledge base"):
-        reset_vectorstore()
-        st.session_state.history = []
-        st.success("Knowledge base cleared.")
+    if "confirm_clear" not in st.session_state:
+        st.session_state.confirm_clear = False
+
+    if not st.session_state.confirm_clear:
+        if st.button("Clear knowledge base"):
+            st.session_state.confirm_clear = True
+    else:
+        st.warning("This permanently deletes every indexed document. This can't be undone.")
+        col1, col2 = st.columns(2)
+        if col1.button("Yes, clear it", type="primary"):
+            reset_vectorstore()
+            st.session_state.history = []
+            st.session_state.confirm_clear = False
+            st.success("Knowledge base cleared.")
+        if col2.button("Cancel"):
+            st.session_state.confirm_clear = False
 
     st.divider()
     st.caption(

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from rag.ingest import load_document_text, split_into_chunks, SUPPORTED_EXTENSIONS
+from rag.ingest import load_document_text, safe_filename, split_into_chunks, SUPPORTED_EXTENSIONS
 
 
 def test_split_into_chunks_empty_text_returns_no_chunks():
@@ -63,3 +63,40 @@ def test_load_document_text_rejects_unsupported_extension(tmp_path):
 
 def test_supported_extensions_matches_documented_types():
     assert SUPPORTED_EXTENSIONS == {".txt", ".md", ".pdf"}
+
+
+def test_safe_filename_passes_through_normal_names():
+    assert safe_filename("report.pdf") == "report.pdf"
+    assert safe_filename("my notes v2.md") == "my notes v2.md"
+
+
+@pytest.mark.parametrize(
+    "malicious_name",
+    [
+        "../../etc/passwd",
+        "../../../evil.txt",
+        "..\\..\\windows\\system32\\evil.dll",
+        "a/b/../../../escape.txt",
+    ],
+)
+def test_safe_filename_strips_directory_traversal(malicious_name):
+    # The result must never contain a path separator or traversal segment,
+    # and must stay confined to a bare filename.
+    result = safe_filename(malicious_name)
+    assert "/" not in result
+    assert "\\" not in result
+    assert result not in {".", ".."}
+
+
+@pytest.mark.parametrize("unsafe_name", ["..", ".", ""])
+def test_safe_filename_rejects_names_that_collapse_to_unsafe(unsafe_name):
+    with pytest.raises(ValueError):
+        safe_filename(unsafe_name)
+
+
+def test_safe_filename_result_cannot_escape_a_joined_directory(tmp_path):
+    # Regression test for the path-traversal fix: joining the sanitized
+    # name onto a trusted directory must never resolve outside of it.
+    malicious_name = "../../outside.txt"
+    joined = tmp_path / safe_filename(malicious_name)
+    assert joined.resolve().parent == tmp_path.resolve()

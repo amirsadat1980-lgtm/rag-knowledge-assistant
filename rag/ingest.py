@@ -17,6 +17,23 @@ from . import config
 SUPPORTED_EXTENSIONS = {".txt", ".md", ".pdf"}
 
 
+def safe_filename(name: str) -> str:
+    """Reduce a client-supplied filename to a bare basename safe to join onto
+    a trusted directory.
+
+    Client-supplied filenames (e.g. from a file upload) must never be
+    trusted as path components — a name like "../../evil.txt" would
+    otherwise let the caller write outside the intended directory.
+    `Path(name).name` strips any directory components, but ".."/"."
+    themselves pass through unchanged, so those are rejected explicitly.
+    Raises ValueError for any name that doesn't reduce to a normal filename.
+    """
+    candidate = Path(name).name
+    if not candidate or candidate in {".", ".."}:
+        raise ValueError(f"Refusing to use unsafe filename: {name!r}")
+    return candidate
+
+
 def load_document_text(path: Path) -> str:
     """Read a document's raw text, based on its file extension."""
     suffix = path.suffix.lower()
