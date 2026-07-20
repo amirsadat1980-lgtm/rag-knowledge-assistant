@@ -14,7 +14,7 @@ import streamlit as st
 
 from rag import config
 from rag.ingest import ingest_files, reset_vectorstore, SUPPORTED_EXTENSIONS
-from rag.qa import ask, knowledge_base_is_empty
+from rag.qa import ask, friendly_error_message, knowledge_base_is_empty
 
 st.set_page_config(page_title="RAG Knowledge Assistant", page_icon="📚", layout="centered")
 
@@ -50,6 +50,8 @@ with st.sidebar:
                     st.success(f"Indexed {chunk_count} chunks from {len(saved_paths)} file(s).")
                 except RuntimeError as exc:
                     st.error(str(exc))
+                except Exception as exc:  # OpenAI/network errors during embedding
+                    st.error(friendly_error_message(exc))
 
     st.divider()
 
@@ -79,6 +81,10 @@ if question:
                 )
             except RuntimeError as exc:
                 st.session_state.history.append({"question": question, "answer": f"⚠️ {exc}", "sources": []})
+            except Exception as exc:  # OpenAI/network errors during retrieval or generation
+                st.session_state.history.append(
+                    {"question": question, "answer": f"⚠️ {friendly_error_message(exc)}", "sources": []}
+                )
 
 for turn in reversed(st.session_state.history):
     with st.chat_message("user"):

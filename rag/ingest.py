@@ -63,20 +63,29 @@ def get_embeddings():
     )
 
 
-def get_vectorstore():
+def get_vectorstore(embeddings=None, persist_directory: Path | None = None):
+    """Open (or create) the persisted Chroma store.
+
+    `embeddings` and `persist_directory` are overridable so tests can pass
+    in a deterministic, offline FakeEmbeddings (see rag/fake_backend.py)
+    and a throwaway temp directory instead of the real OpenAI embeddings
+    and the real chroma_store/. Normal app usage never needs to pass these.
+    """
     from langchain_chroma import Chroma
 
-    config.CHROMA_DIR.mkdir(parents=True, exist_ok=True)
+    persist_directory = persist_directory or config.CHROMA_DIR
+    persist_directory.mkdir(parents=True, exist_ok=True)
     return Chroma(
-        persist_directory=str(config.CHROMA_DIR),
-        embedding_function=get_embeddings(),
+        persist_directory=str(persist_directory),
+        embedding_function=embeddings or get_embeddings(),
     )
 
 
-def ingest_files(paths: list[Path]) -> int:
+def ingest_files(paths: list[Path], embeddings=None, persist_directory: Path | None = None) -> int:
     """Load, chunk, embed, and add the given files to the vector store.
 
-    Returns the number of chunks added. Requires OPENAI_API_KEY to be set.
+    Returns the number of chunks added. Requires OPENAI_API_KEY to be set,
+    unless `embeddings` is provided explicitly (e.g. for offline testing).
     """
     texts: list[str] = []
     metadatas: list[dict] = []
@@ -90,14 +99,15 @@ def ingest_files(paths: list[Path]) -> int:
     if not texts:
         return 0
 
-    store = get_vectorstore()
+    store = get_vectorstore(embeddings=embeddings, persist_directory=persist_directory)
     store.add_texts(texts=texts, metadatas=metadatas)
     return len(texts)
 
 
-def reset_vectorstore() -> None:
+def reset_vectorstore(persist_directory: Path | None = None) -> None:
     """Delete all indexed documents (used by the "clear knowledge base" action)."""
     import shutil
 
-    if config.CHROMA_DIR.exists():
-        shutil.rmtree(config.CHROMA_DIR)
+    persist_directory = persist_directory or config.CHROMA_DIR
+    if persist_directory.exists():
+        shutil.rmtree(persist_directory)

@@ -102,10 +102,45 @@ This opens the app in your browser (usually `http://localhost:8501`).
 python -m pytest -v
 ```
 
-The test suite covers document loading and chunking — the parts of the
-pipeline that don't require an API key or network access. End-to-end
-retrieval and answering (which do call the OpenAI API) are exercised
-manually via the app once you've added your own key.
+**21 tests, all offline — no API key or network access needed for any of
+them.** This includes a full ingest → retrieve → ask pipeline test
+([`tests/test_retrieval_offline.py`](tests/test_retrieval_offline.py))
+that exercises the real production code, with a deterministic
+`FakeEmbeddings`/`FakeChatModel` pair
+([`rag/fake_backend.py`](rag/fake_backend.py)) standing in for the real
+OpenAI calls. The fakes are a plumbing check, not a benchmark of answer
+quality — they confirm that ingestion, retrieval, source attribution, and
+the "not found in the documents" path all wire together correctly.
+
+**Current status:** the offline pipeline above is fully tested and
+passing. A real end-to-end run against the live OpenAI API has not yet
+completed successfully in this environment — the last attempt hit an
+account-level quota error (see Troubleshooting below), not a code defect.
+This section will be updated once a real run succeeds.
+
+## Troubleshooting
+
+Problems actually hit while building this, and how they were resolved:
+
+**`ImportError: DLL load failed` / `chromadb_rust_bindings`**
+On Windows, newer `chromadb` versions ship a Rust extension that needs the
+Microsoft Visual C++ Redistributable. Install it from
+[the official Microsoft page](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+(the x64 "2015-2022" package) and retry — no code or dependency change
+needed.
+
+**`openai.AuthenticationError: Incorrect API key provided`**
+The value in `.env` isn't a real OpenAI key. A real key always starts
+with `sk-`. Double check for stray quotes, extra spaces, or accidentally
+pasting the wrong value — this app never prints or logs the key, so you
+have to verify it directly in the file.
+
+**`openai.RateLimitError: insufficient_quota`**
+This means the key is valid but the account it belongs to has no
+available quota — check your plan and billing status at
+https://platform.openai.com/account/billing. It's an account issue, not
+an app bug. The app surfaces this as a plain-English message (see
+`rag/qa.py`'s `friendly_error_message`) instead of a raw traceback.
 
 ## Project structure
 
@@ -115,12 +150,17 @@ rag/
   config.py                    # env var loading, model/chunking settings
   prompts.py                    # the anti-hallucination system prompt
   ingest.py                      # load documents, chunk text, embed + store in Chroma
-  qa.py                           # retrieve chunks, build prompt, get answer + sources
+  qa.py                           # retrieve chunks, build prompt, get answer + sources;
+                                  # friendly_error_message() turns raw API errors into
+                                  # plain-English guidance
+  fake_backend.py                  # deterministic offline test doubles (no API key needed)
 data/sample_docs/              # fictional sample documents for the example above
 chroma_store/                  # generated locally on first ingest — git-ignored
 tests/
-  test_ingest.py                 # chunking + file-loading tests (no API key needed)
-  test_prompts.py                 # prompt-formatting tests (no API key needed)
+  test_ingest.py                 # chunking + file-loading tests
+  test_prompts.py                 # prompt-formatting tests
+  test_retrieval_offline.py         # full ingest -> retrieve -> ask pipeline, offline
+  test_error_messages.py              # friendly_error_message() coverage
 ```
 
 ## Known limitations
@@ -131,6 +171,9 @@ tests/
   chunks may not be retrieved together.
 - This is a single-user, local tool: the vector store is a folder on disk,
   not a shared or multi-tenant database.
+- Live OpenAI-backed usage hasn't had a completed successful run in this
+  environment yet (see Troubleshooting) — the offline test suite is
+  currently the only verified proof the pipeline works end-to-end.
 
 ## License
 
