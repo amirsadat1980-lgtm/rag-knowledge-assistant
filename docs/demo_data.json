@@ -1,0 +1,31 @@
+{
+  "documents": [
+    "company_handbook.md",
+    "product_faq.md"
+  ],
+  "qa_pairs": [
+    {
+      "question": "How many vacation days do employees get?",
+      "answer": "## Vacation Policy\n\nFull-time employees accrue 20 paid vacation days per year, plus 10 public\nholidays. Unused vacation days can be carried over into the next year, up to\na maximum of 5 days.",
+      "sources": [
+        "company_handbook.md"
+      ],
+      "found": true
+    },
+    {
+      "question": "What is the refund policy?",
+      "answer": "## Refund Policy\n\nNew subscriptions can be refunded in full within 14 days of purchase.\nRefund requests after 14 days are evaluated on a case-by-case basis.\n\n## Supported Integrations",
+      "sources": [
+        "company_handbook.md",
+        "product_faq.md"
+      ],
+      "found": true
+    },
+    {
+      "question": "What's the CEO's favorite color?",
+      "answer": "I don't know based on the provided documents.",
+      "sources": [],
+      "found": false
+    }
+  ]
+}

@@ -17,6 +17,26 @@ from .prompts import NOT_FOUND_PHRASE
 _WORD_RE = re.compile(r"[a-z0-9]+")
 _VECTOR_DIM = 64
 
+# Common words (and stray 1-2 letter tokens, e.g. the "s" left over from a
+# possessive like "CEO's") excluded from word-overlap matching in
+# FakeChatModel. Without this, a question sharing only stopwords with a
+# chunk ("what's the CEO's favorite color?" overlaps with almost any
+# English sentence via "the") would be treated as a real match — exactly
+# the false-positive behavior the real prompt is designed to avoid.
+_STOPWORDS = frozenset(
+    """
+    a an the is are was were be been being this that these those it its
+    of in on at to for with without into onto from as by not no do does
+    did done have has had having will would can could should may might
+    must shall than then so and or but if what who whom which how when
+    where why s
+    """.split()
+)
+
+
+def _meaningful_words(text: str) -> set[str]:
+    return {w for w in _WORD_RE.findall(text.lower()) if w not in _STOPWORDS and len(w) > 2}
+
 
 def _hashed_bow_vector(text: str) -> list[float]:
     """A crude 'bag of hashed words' vector: each word votes for one of
@@ -62,16 +82,26 @@ class FakeChatModel:
         # with itself.
         question_match = re.search(r"^Question:\s*(.+)$", user_content, re.MULTILINE)
         question_text = question_match.group(1) if question_match else ""
-        question_words = set(_WORD_RE.findall(question_text.lower()))
+        question_words = _meaningful_words(question_text)
 
+        # Chunks are joined by format_context() as "[1] ...\n\n[2] ...", and
+        # a single chunk's own text can itself span multiple lines (e.g. a
+        # markdown heading followed by a body paragraph). Splitting on
+        # individual lines would silently drop everything after a chunk's
+        # first line, so find each "[n] ... " chunk body directly instead —
+        # bounded by the next "[n]" marker, the "Question:" line, or the
+        # end of the string (whichever comes first).
         best_chunk = None
-        for line in user_content.splitlines():
-            if not line.startswith("["):
-                continue
-            chunk_words = set(_WORD_RE.findall(line.lower()))
-            if question_words & chunk_words:
-                best_chunk = line.split("]", 1)[-1].strip()
-                break
+        best_overlap = 0
+        for match in re.finditer(
+            r"\[\d+\]\s*(.*?)(?=\n\n\[\d+\]|\n\nQuestion:|\Z)", user_content, re.DOTALL
+        ):
+            chunk_text = match.group(1)
+            chunk_words = _meaningful_words(chunk_text)
+            overlap = len(question_words & chunk_words)
+            if overlap > best_overlap:
+                best_overlap = overlap
+                best_chunk = chunk_text.strip()
 
         text = best_chunk if best_chunk else NOT_FOUND_PHRASE
         return _FakeResponse(text)

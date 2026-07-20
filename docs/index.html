@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RAG Knowledge Assistant — Live Results</title>
+<meta name="description" content="Real output from the ingest -> retrieve -> ask pipeline answering questions against sample documents, including a correctly-refused out-of-scope question." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #030807;
+    --card: rgba(9, 26, 20, 0.55);
+    --border: rgba(26, 255, 168, 0.16);
+    --primary: #1affa8;
+    --muted: #b3ccc0;
+    --fg: #eafff5;
+    --bad: #ff5470;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Inter", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    line-height: 1.6;
+  }
+  a { color: var(--primary); }
+  header {
+    padding: 3rem 1.5rem 2rem;
+    text-align: center;
+    background: radial-gradient(60% 60% at 50% 0%, rgba(26,255,168,0.12), transparent 70%);
+  }
+  header .eyebrow {
+    color: var(--primary);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+  header h1 { font-size: clamp(1.8rem, 4vw, 2.6rem); margin: 0.5rem 0; }
+  header p { color: var(--muted); max-width: 680px; margin: 0.5rem auto 0; }
+  .notice {
+    max-width: 680px;
+    margin: 1.25rem auto 0;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 0.6rem;
+    background: rgba(26,255,168,0.06);
+    font-size: 0.82rem;
+    color: var(--muted);
+    text-align: left;
+  }
+  .notice strong { color: var(--fg); }
+  main { max-width: 860px; margin: 0 auto; padding: 1rem 1.5rem 4rem; }
+  section { margin-top: 3rem; }
+  h2 {
+    font-size: 1.3rem;
+    border-bottom: 2px solid var(--primary);
+    display: inline-block;
+    padding-bottom: 0.3rem;
+    margin-bottom: 1.25rem;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    padding: 1.5rem;
+    backdrop-filter: blur(10px);
+  }
+  .doc-list {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .doc-pill {
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 0.3rem 0.75rem;
+    border-radius: 1rem;
+    background: rgba(26,255,168,0.1);
+    color: var(--primary);
+    border: 1px solid var(--border);
+  }
+  .qa-card { margin-top: 1.5rem; }
+  .qa-card:first-child { margin-top: 0; }
+  .question {
+    font-weight: 700;
+    font-size: 1.05rem;
+    margin-bottom: 0.75rem;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+  }
+  .badge {
+    display: inline-block;
+    font-weight: 700;
+    font-size: 0.72rem;
+    padding: 0.15rem 0.6rem;
+    border-radius: 1rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .badge.good { background: var(--primary); color: #001208; }
+  .badge.bad { background: rgba(255,84,112,0.18); color: var(--bad); }
+  .answer {
+    white-space: pre-wrap;
+    color: var(--fg);
+    font-size: 0.92rem;
+    border-left: 3px solid var(--primary);
+    padding: 0.75rem 1rem;
+    background: rgba(0,0,0,0.15);
+    border-radius: 0 0.5rem 0.5rem 0;
+  }
+  .answer.not-found { border-left-color: var(--bad); color: var(--muted); font-style: italic; }
+  .sources { margin-top: 0.6rem; font-size: 0.78rem; color: var(--muted); }
+  .sources code { color: var(--primary); }
+  footer { text-align: center; padding: 2rem; color: var(--muted); font-size: 0.85rem; }
+</style>
+</head>
+<body>
+
+<header>
+  <p class="eyebrow">Live Demo</p>
+  <h1>RAG Knowledge Assistant</h1>
+  <p>
+    Real output from the actual ingest &rarr; retrieve &rarr; ask pipeline, run against
+    two bundled sample documents. Regenerate this exact data yourself with
+    <code>python generate_demo_data.py</code> — see the
+    <a href="https://github.com/amirsadat1980-lgtm/rag-knowledge-assistant" target="_blank" rel="noopener">source on GitHub</a>.
+  </p>
+  <div class="notice">
+    <strong>About this demo:</strong> the real app answers questions with a live OpenAI
+    chat model. This static page can't make API calls from a browser, so it was
+    generated offline using the project's own deterministic <code>FakeEmbeddings</code>
+    / <code>FakeChatModel</code> test doubles (see <code>rag/fake_backend.py</code>) —
+    the same ones the test suite uses to exercise the pipeline without a key or cost.
+    Retrieval, chunking, and citation logic below are all real; the answer text is a
+    simple word-overlap match rather than a real language model's response.
+  </div>
+</header>
+
+<main>
+  <section>
+    <h2>Sample documents ingested</h2>
+    <div class="card">
+      <div class="doc-list" id="doc-list"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Questions &amp; answers</h2>
+    <div id="qa-list"></div>
+  </section>
+</main>
+
+<footer>
+  Amir Sadat — Prompt Engineer &amp; AI Systems Builder ·
+  <a href="https://amirsadat1980-lgtm.github.io/amirportfolio/" target="_blank" rel="noopener">Portfolio</a> ·
+  <a href="https://github.com/amirsadat1980-lgtm/rag-knowledge-assistant" target="_blank" rel="noopener">GitHub</a>
+</footer>
+
+<script>
+const DATA = {"documents": ["company_handbook.md", "product_faq.md"], "qa_pairs": [{"question": "How many vacation days do employees get?", "answer": "## Vacation Policy\n\nFull-time employees accrue 20 paid vacation days per year, plus 10 public\nholidays. Unused vacation days can be carried over into the next year, up to\na maximum of 5 days.", "sources": ["company_handbook.md"], "found": true}, {"question": "What is the refund policy?", "answer": "## Refund Policy\n\nNew subscriptions can be refunded in full within 14 days of purchase.\nRefund requests after 14 days are evaluated on a case-by-case basis.\n\n## Supported Integrations", "sources": ["company_handbook.md", "product_faq.md"], "found": true}, {"question": "What's the CEO's favorite color?", "answer": "I don't know based on the provided documents.", "sources": [], "found": false}]};
+
+const docList = document.getElementById("doc-list");
+docList.innerHTML = DATA.documents.map(d => `<span class="doc-pill">${d}</span>`).join("");
+
+const qaList = document.getElementById("qa-list");
+qaList.innerHTML = DATA.qa_pairs.map(qa => `
+  <div class="card qa-card">
+    <div class="question">
+      ${qa.question}
+      <span class="badge ${qa.found ? "good" : "bad"}">${qa.found ? "answered" : "not found"}</span>
+    </div>
+    <div class="answer ${qa.found ? "" : "not-found"}">${qa.answer}</div>
+    ${qa.sources.length ? `<div class="sources">Sources: ${qa.sources.map(s => `<code>${s}</code>`).join(", ")}</div>` : ""}
+  </div>
+`).join("");
+</script>
+
+</body>
+</html>

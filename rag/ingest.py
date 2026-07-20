@@ -81,18 +81,27 @@ def get_vectorstore(embeddings=None, persist_directory: Path | None = None):
     )
 
 
-def ingest_files(paths: list[Path], embeddings=None, persist_directory: Path | None = None) -> int:
+def ingest_files(
+    paths: list[Path],
+    embeddings=None,
+    persist_directory: Path | None = None,
+    chunk_size: int = config.CHUNK_SIZE,
+    chunk_overlap: int = config.CHUNK_OVERLAP,
+) -> int:
     """Load, chunk, embed, and add the given files to the vector store.
 
     Returns the number of chunks added. Requires OPENAI_API_KEY to be set,
     unless `embeddings` is provided explicitly (e.g. for offline testing).
+    `chunk_size`/`chunk_overlap` default to the configured values but can be
+    overridden per call — useful for short documents where the default
+    800-character chunks would merge several unrelated sections together.
     """
     texts: list[str] = []
     metadatas: list[dict] = []
 
     for path in paths:
         text = load_document_text(path)
-        for chunk in split_into_chunks(text, source_name=path.name):
+        for chunk in split_into_chunks(text, source_name=path.name, chunk_size=chunk_size, chunk_overlap=chunk_overlap):
             texts.append(chunk["text"])
             metadatas.append({"source": chunk["source"]})
 
